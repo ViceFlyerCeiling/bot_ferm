@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Панель управления Бот-Фермой</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Telegram Web App SDK -->
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style>
+        :root {
+            --bg-color: var(--tg-theme-bg-color, #0f172a);
+            --text-color: var(--tg-theme-text-color, #f8fafc);
+            --hint-color: var(--tg-theme-hint-color, #94a3b8);
+            --link-color: var(--tg-theme-link-color, #38bdf8);
+            --button-color: var(--tg-theme-button-color, #0284c7);
+            --button-text-color: var(--tg-theme-button-text-color, #ffffff);
+            --secondary-bg-color: var(--tg-theme-secondary-bg-color, #1e293b);
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        }
+
+        .tg-card {
+            background-color: var(--secondary-bg-color);
+            border: 1px solid rgba(148, 163, 184, 0.1);
+        }
+
+        .tg-input {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            border: 1px solid rgba(148, 163, 184, 0.3);
+        }
+
+        .tg-input:focus {
+            border-color: var(--button-color);
+            outline: none;
+        }
+
+        .tg-button {
+            background-color: var(--button-color);
+            color: var(--button-text-color);
+        }
+
+        .tg-button:active {
+            opacity: 0.85;
+        }
+
+        /* Hide scrollbars but keep functionality */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+    </style>
+</head>
+<body class="p-3 select-none">
+    <div id="auth-error" class="hidden flex flex-col items-center justify-center min-h-[80vh] text-center p-6">
+        <span class="text-6xl mb-4">🔒</span>
+        <h2 class="text-xl font-bold mb-2">Требуется авторизация</h2>
+        <p class="text-sm opacity-70 max-w-xs" id="auth-error-msg">Пожалуйста, откройте эту панель из вашего Telegram бота.</p>
+    </div>
+
+    <div id="app-container" class="hidden">
+        <!-- Header / Greeting -->
+        <div class="flex items-center justify-between mb-4 pb-2 border-b border-slate-700/50">
+            <div>
+                <h1 class="text-lg font-bold flex items-center gap-1">
+                    <span>🤖</span> Бот-Ферма Админ
+                </h1>
+                <p class="text-xs opacity-60" id="user-greeting">Загрузка пользователя...</p>
+            </div>
+            <button onclick="refreshData()" class="text-xs tg-button px-3 py-1 rounded-full font-medium shadow-sm transition">
+                🔄 Обновить
+            </button>
+        </div>
+
+        <!-- Navigation Tabs -->
+        <div class="flex border-b border-slate-700/50 mb-4 overflow-x-auto no-scrollbar font-medium text-sm">
+            <button onclick="switchTab('dashboard')" id="tab-dashboard" class="flex-1 py-2 text-center border-b-2 border-transparent transition-all opacity-60">
+                📊 Дашборд
+            </button>
+            <button onclick="switchTab('moderation')" id="tab-moderation" class="flex-1 py-2 text-center border-b-2 border-transparent transition-all opacity-60">
+                📰 Посты
+            </button>
+            <button onclick="switchTab('broadcast')" id="tab-broadcast" class="flex-1 py-2 text-center border-b-2 border-transparent transition-all opacity-60">
+                📢 Вещатель
+            </button>
+            <button onclick="switchTab('settings')" id="tab-settings" class="flex-1 py-2 text-center border-b-2 border-transparent transition-all opacity-60">
+                ⚙️ Настройки
+            </button>
+        </div>
+
+        <!-- DASHBOARD TAB -->
+        <div id="content-dashboard" class="tab-content hidden space-y-4 animate-fade-in">
+            <!-- Stats Grid -->
+            <div class="grid grid-cols-2 gap-3">
+                <div class="tg-card p-3 rounded-xl">
+                    <span class="text-xs opacity-50 block">В очереди (Drafts)</span>
+                    <span class="text-2xl font-bold" id="stat-new">0</span>
+                </div>
+                <div class="tg-card p-3 rounded-xl">
+                    <span class="text-xs opacity-50 block">Опубликовано</span>
+                    <span class="text-2xl font-bold text-emerald-400" id="stat-published">0</span>
+                </div>
+                <div class="tg-card p-3 rounded-xl">
+                    <span class="text-xs opacity-50 block">Отклонено</span>
+                    <span class="text-2xl font-bold text-rose-400" id="stat-rejected">0</span>
+                </div>
+                <div class="tg-card p-3 rounded-xl">
+                    <span class="text-xs opacity-50 block">Пропущено</span>
+                    <span class="text-2xl font-bold opacity-60" id="stat-skipped">0</span>
+                </div>
+            </div>
+
+            <!-- Recent Activity -->
+            <div class="tg-card p-4 rounded-xl">
+                <h3 class="font-bold text-sm mb-3 flex items-center gap-1 border-b border-slate-700/50 pb-2">
+                    ⏱️ Последние записи
+                </h3>
+                <div class="space-y-2 text-xs divide-y divide-slate-700/30" id="recent-posts-list">
+                    <p class="text-center py-4 opacity-50">Загрузка последних записей...</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- MODERATION TAB -->
+        <div id="content-moderation" class="tab-content hidden space-y-4">
+            <!-- Filter Bar -->
+            <div class="flex items-center gap-2">
+                <select id="mod-filter-status" onchange="loadModerationPosts()" class="tg-input text-xs p-2 rounded-lg flex-1">
+                    <option value="new">🟡 В очереди (Drafts)</option>
+                    <option value="published">🟢 Опубликованные</option>
+                    <option value="rejected">🔴 Отклоненные</option>
+                    <option value="skipped">⚪ Пропущенные</option>
+                </select>
+                <input type="text" id="mod-search" placeholder="Поиск..." oninput="debounceSearch()" class="tg-input text-xs p-2 rounded-lg flex-1">
+            </div>
+
+            <!-- Posts Moderation List -->
+            <div class="space-y-3" id="moderation-posts-list">
+                <p class="text-center py-8 opacity-50">Загрузка постов...</p>
+            </div>
+        </div>
+
+        <!-- BROADCAST TAB -->
+        <div id="content-broadcast" class="tab-content hidden space-y-4">
+            <div class="tg-card p-4 rounded-xl space-y-3">
+                <h3 class="font-bold text-sm border-b border-slate-700/50 pb-2">📢 Ручной вещатель</h3>
+                <div>
+                    <label class="text-xs opacity-60 block mb-1">Текст публикации</label>
+                    <textarea id="bc-text" rows="5" placeholder="Напишите текст (поддерживает HTML разметку, например, <b>жирный</b>)..." oninput="updateTelegramPreview()" class="tg-input text-sm p-3 rounded-lg w-full"></textarea>
+                </div>
+                <div>
+                    <label class="text-xs opacity-60 block mb-1">Ссылка на картинку (опционально)</label>
+                    <input type="text" id="bc-image" placeholder="https://example.com/photo.jpg" oninput="updateTelegramPreview()" class="tg-input text-sm p-2.5 rounded-lg w-full">
+                </div>
+                <button onclick="sendBroadcast()" class="tg-button w-full py-3 rounded-xl font-bold shadow-md transition text-sm">
+                    🚀 Отправить в канал
+                </button>
+            </div>
+
+            <!-- Preview Mockup -->
+            <div class="space-y-2">
+                <h4 class="text-xs font-bold opacity-60">📱 Предварительный просмотр</h4>
+                <div class="bg-[#17212b] p-3 rounded-xl border border-[#24303f] max-w-sm mx-auto shadow-lg text-slate-100 font-sans" id="tg-preview-bubble">
+                    <img id="tg-preview-img" src="" class="hidden w-full rounded-md mb-2 object-cover max-h-56" alt="Preview">
+                    <div id="tg-preview-text" class="text-sm whitespace-pre-wrap leading-relaxed select-text text-[#e5edf5]"><i>Текст сообщения появится здесь...</i></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- SETTINGS TAB -->
+        <div id="content-settings" class="tab-content hidden space-y-4">
+            <form onsubmit="saveSettings(event)" class="tg-card p-4 rounded-xl space-y-4">
+                <h3 class="font-bold text-sm border-b border-slate-700/50 pb-2">⚙️ Системные настройки</h3>
+                
+                <div>
+                    <div class="flex justify-between items-center mb-1">
+                        <label class="text-xs opacity-60">Порог важности новостей (1-10)</label>
+                        <span class="text-xs font-bold" id="settings-threshold-val">1</span>
+                    </div>
+                    <input type="range" id="settings-threshold" min="1" max="10" step="1" oninput="document.getElementById('settings-threshold-val').innerText = this.value" class="w-full h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer">
+                </div>
+
+                <div>
+                    <label class="text-xs opacity-60 block mb-1">Модель ИИ (OpenRouter)</label>
+                    <input type="text" id="settings-model" required class="tg-input text-sm p-2.5 rounded-lg w-full">
+                </div>
+
+                <div>
+                    <label class="text-xs opacity-60 block mb-1">Список RSS-лент (по одной ссылке в строке)</label>
+                    <textarea id="settings-feeds" rows="4" required class="tg-input text-xs p-2.5 rounded-lg w-full font-mono"></textarea>
+                </div>
+
+                <div>
+                    <label class="text-xs opacity-60 block mb-1">Системный промпт ИИ (Рерайтер)</label>
+                    <textarea id="settings-sp" rows="6" required class="tg-input text-xs p-2.5 rounded-lg w-full font-mono"></textarea>
+                </div>
+
+                <div>
+                    <label class="text-xs opacity-60 block mb-1">Системный промпт ИИ (Редактор/Фильтр)</label>
+                    <textarea id="settings-sfp" rows="3" required class="tg-input text-xs p-2.5 rounded-lg w-full font-mono"></textarea>
+                </div>
+
+                <button type="submit" class="tg-button w-full py-3 rounded-xl font-bold shadow-md transition text-sm">
+                    💾 Сохранить изменения
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Script Logic -->
+    <script>
+        // Init Telegram Web App
+        const tg = window.Telegram.WebApp;
+        tg.expand();
+        
+        // Grab initData from SDK or query string for testing
+        const urlParams = new URLSearchParams(window.location.search);
+        const initData = tg.initData || urlParams.get('initData') || "";
+
+        // Verify authorization
+        if (!initData) {
+            document.getElementById('auth-error').classList.remove('hidden');
+        } else {
+            document.getElementById('app-container').classList.remove('hidden');
+            
+            // Set native header/button colors
+            tg.setHeaderColor('secondary_bg_color');
+            
+            // Render user details
+            if (tg.initDataUnsafe && tg.initDataUnsafe.user) {
+                const user = tg.initDataUnsafe.user;
+                document.getElementById('user-greeting').innerText = `Админ: ${user.first_name} ${user.last_name || ''} (@${user.username || 'unknown'})`;
+            } else {
+                document.getElementById('user-greeting').innerText = "Админ Telegram";
+            }
+
+            // Load Initial Data
+            switchTab('dashboard');
+        }
+
+        // Tab Navigation
+        let activeTab = 'dashboard';
+        function switchTab(tabName) {
+            activeTab = tabName;
+            
+            // Toggle active classes on tab buttons
+            document.querySelectorAll('[id^="tab-"]').forEach(btn => {
+                btn.classList.add('opacity-60');
+                btn.classList.remove('opacity-100', 'border-b-2', 'border-[var(--tg-theme-button-color,#0284c7)]');
+            });
+            const activeBtn = document.getElementById(`tab-${tabName}`);
+            activeBtn.classList.remove('opacity-60');
+            activeBtn.classList.add('opacity-100', 'border-b-2', 'border-[var(--tg-theme-button-color,#0284c7)]');
+
+            // Hide/Show tab contents
+            document.querySelectorAll('.tab-content').forEach(content => {
+                content.classList.add('hidden');
+            });
+            document.getElementById(`content-${tabName}`).classList.remove('hidden');
+
+            // Trigger tab specific loads
+            if (tabName === 'dashboard') {
+                loadDashboardData();
+            } else if (tabName === 'moderation') {
+                loadModerationPosts();
+            } else if (tabName === 'settings') {
+                loadSettings();
+            }
+        }
+
+        // Global Refresh
+        function refreshData() {
+            switchTab(activeTab);
+            tg.HapticFeedback.notificationOccurred('success');
+        }
+
+        // API Call Helper
+        async function fetchAPI(endpoint, options = {}) {
+            // Embed initData in Authorization header
+            options.headers = {
+                ...options.headers,
+                'Authorization': `Bearer ${initData}`
+            };
+            
+            try {
+                const response = await fetch(endpoint, options);
+                if (response.status === 401) {
+                    alert("Ошибка авторизации. Откройте панель из Telegram бота.");
+                    return null;
+                }
+                if (!response.ok) {
+                    const err = await response.json();
+                    alert("Ошибка: " + (err.detail || "Неизвестная ошибка сервера"));
+                    return null;
+                }
+                return await response.json();
+            } catch (e) {
+                console.error(e);
+                alert("Ошибка сетевого соединения с сервером");
+                return null;
+            }
+        }
+
+        // --- DASHBOARD TAB LOGIC ---
+        async function loadDashboardData() {
+            const data = await fetchAPI('/api/stats');
+            if (data) {
+                document.getElementById('stat-new').innerText = data.new || 0;
+                document.getElementById('stat-published').innerText = data.published || 0;
+                document.getElementById('stat-rejected').innerText = data.rejected || 0;
+                document.getElementById('stat-skipped').innerText = data.skipped || 0;
+            }
+
+            const posts = await fetchAPI('/api/posts');
+            if (posts) {
+                const container = document.getElementById('recent-posts-list');
+                container.innerHTML = "";
+                
+                const recents = posts.slice(0, 10);
+                if (recents.length === 0) {
+                    container.innerHTML = `<p class="text-center py-4 opacity-50">Нет записей в базе данных</p>`;
+                    return;
+                }
+
+                recents.forEach(post => {
+                    const statusConfig = {
+                        new: { emoji: '🟡', label: 'В очереди' },
+                        published: { emoji: '🟢', label: 'Опубликован' },
+                        rejected: { emoji: '🔴', label: 'Отклонен' },
+                        skipped: { emoji: '⚪', label: 'Пропущен' }
+                    }[post.status] || { emoji: '❓', label: post.status };
+
+                    const postEl = document.createElement('div');
+                    postEl.className = "flex items-center justify-between py-2 gap-3";
+                    postEl.innerHTML = `
+                        <div class="min-w-0 flex-1">
+                            <p class="font-semibold truncate">${post.title}</p>
+                            <span class="opacity-50 text-[10px]">${new Date(post.created_at).toLocaleString('ru-RU')}</span>
+                        </div>
+                        <div class="flex items-center gap-1.5 whitespace-nowrap">
+                            <span class="text-xs">${statusConfig.emoji}</span>
+                            <span class="opacity-75 font-medium text-[11px]">${statusConfig.label}</span>
+                        </div>
+                    `;
+                    container.appendChild(postEl);
+                });
+            }
+        }
+
+        // --- MODERATION TAB LOGIC ---
+        let searchTimeout;
+        function debounceSearch() {
+            clearTimeout(searchTimeout);
+            searchTimeout = setTimeout(() => {
+                loadModerationPosts();
+            }, 400);
+        }
+
+        async function loadModerationPosts() {
+            const status = document.getElementById('mod-filter-status').value;
+            const search = document.getElementById('mod-search').value;
+            const container = document.getElementById('moderation-posts-list');
+            
+            container.innerHTML = `<p class="text-center py-8 opacity-50">Загрузка постов...</p>`;
+            
+            let url = `/api/posts?status=${status}`;
+            if (search) {
+                url += `&search=${encodeURIComponent(search)}`;
+            }
+
+            const posts = await fetchAPI(url);
+            if (posts) {
+                container.innerHTML = "";
+                
+                if (posts.length === 0) {
+                    container.innerHTML = `<p class="text-center py-8 opacity-50">Ничего не найдено</p>`;
+                    return;
+                }
+
+                posts.forEach(post => {
+                    const card = document.createElement('div');
+                    card.className = "tg-card p-4 rounded-xl space-y-3";
+                    
+                    let imageHtml = "";
+                    if (post.image_url) {
+                        imageHtml = `
+                            <div class="relative w-full overflow-hidden rounded-lg max-h-48 border border-slate-700/30">
+                                <img src="${post.image_url}" class="w-full h-full object-cover" alt="Post Photo">
+                            </div>
+                        `;
+                    }
+
+                    let actionButtonsHtml = "";
+                    if (post.status === 'new') {
+                        actionButtonsHtml = `
+                            <div class="grid grid-cols-3 gap-2 text-xs font-semibold pt-1">
+                                <button onclick="publishPost(${post.id})" class="bg-emerald-600 text-white py-2.5 rounded-lg shadow-sm hover:bg-emerald-700 active:scale-95 transition">🟢 Опубликовать</button>
+                                <button onclick="rejectPost(${post.id})" class="bg-rose-600 text-white py-2.5 rounded-lg shadow-sm hover:bg-rose-700 active:scale-95 transition">🔴 Отклонить</button>
+                                <button onclick="savePostContent(${post.id})" class="bg-slate-600 text-white py-2.5 rounded-lg shadow-sm hover:bg-slate-700 active:scale-95 transition">💾 Сохранить</button>
+                            </div>
+                        `;
+                    } else {
+                        actionButtonsHtml = `
+                            <div class="pt-1">
+                                <button onclick="restorePost(${post.id})" class="w-full bg-slate-600 text-white py-2.5 rounded-lg shadow-sm hover:bg-slate-700 active:scale-95 transition text-xs font-semibold">🔄 Вернуть в черновики</button>
+                            </div>
+                        `;
+                    }
+
+                    const isEditable = post.status === 'new';
+
+                    card.innerHTML = `
+                        <div>
+                            <h4 class="font-bold text-sm mb-1 leading-snug">${post.title}</h4>
+                            <div class="flex items-center gap-2 text-[10px] opacity-50">
+                                <span>ID: ${post.id}</span>
+                                <span>•</span>
+                                <a href="${post.link}" target="_blank" class="text-[var(--tg-theme-link-color,#38bdf8)] font-medium">Открыть источник ↗</a>
+                            </div>
+                        </div>
+
+                        ${imageHtml}
+
+                        <div>
+                            <textarea id="post-text-${post.id}" rows="5" ${!isEditable ? 'disabled' : ''} class="tg-input text-xs p-3 rounded-lg w-full font-sans leading-relaxed focus:ring-1 focus:ring-sky-500">${post.rewritten_text}</textarea>
+                        </div>
+
+                        ${actionButtonsHtml}
+                    `;
+                    container.appendChild(card);
+                });
+            }
+        }
+
+        async function publishPost(postId) {
+            const text = document.getElementById(`post-text-${postId}`).value;
+            // First save updated text content
+            const saveRes = await fetchAPI(`/api/posts/${postId}/content`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ rewritten_text: text })
+            });
+
+            if (!saveRes) return;
+
+            // Then execute publish endpoint
+            const res = await fetchAPI(`/api/posts/${postId}/publish`, { method: 'POST' });
+            if (res && res.success) {
+                tg.HapticFeedback.notificationOccurred('success');
+                loadModerationPosts();
+            }
+        }
+
+        async function rejectPost(postId) {
+            const res = await fetchAPI(`/api/posts/${postId}/status`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ status: 'rejected' })
+            });
+            if (res && res.success) {
+                tg.HapticFeedback.notificationOccurred('warning');
+                loadModerationPosts();
+            }
+        }
+
+        async function savePostContent(postId) {
+            const text = document.getElementById(`post-text-${postId}`).value;
+            const res = await fetchAPI(`/api/posts/${postId}/content`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ rewritten_text: text })
+            });
+            if (res && res.success) {
+                tg.HapticFeedback.notificationOccurred('success');
+                tg.showPopup({ message: "Черновик успешно сохранен!" });
+            }
+        }
+
+        async function restorePost(postId) {
+            const res = await fetchAPI(`/api/posts/${postId}/status`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ status: 'new' })
+            });
+            if (res && res.success) {
+                tg.HapticFeedback.notificationOccurred('success');
+                loadModerationPosts();
+            }
+        }
+
+        // --- BROADCAST TAB LOGIC ---
+        function updateTelegramPreview() {
+            const text = document.getElementById('bc-text').value;
+            const image = document.getElementById('bc-image').value;
+            
+            const previewBubble = document.getElementById('tg-preview-bubble');
+            const previewImg = document.getElementById('tg-preview-img');
+            const previewText = document.getElementById('tg-preview-text');
+
+            if (image.trim()) {
+                previewImg.src = image.trim();
+                previewImg.classList.remove('hidden');
+            } else {
+                previewImg.src = "";
+                previewImg.classList.add('hidden');
+            }
+
+            if (text.trim()) {
+                // Approximate HTML support rendering simple tags in preview
+                let formattedText = text
+                    .replace(/&/g, "&amp;")
+                    .replace(/</g, "&lt;")
+                    .replace(/>/g, "&gt;")
+                    .replace(/&lt;b&gt;/g, "<b>")
+                    .replace(/&lt;\/b&gt;/g, "</b>")
+                    .replace(/\n/g, "<br>");
+                previewText.innerHTML = formattedText;
+            } else {
+                previewText.innerHTML = "<i>Текст сообщения появится здесь...</i>";
+            }
+        }
+
+        async function sendBroadcast() {
+            const text = document.getElementById('bc-text').value;
+            const image = document.getElementById('bc-image').value;
+
+            if (!text.trim()) {
+                alert("Пожалуйста, заполните текст сообщения.");
+                return;
+            }
+
+            tg.showConfirm("Вы действительно хотите отправить данное сообщение во все каналы?", async (approved) => {
+                if (approved) {
+                    const res = await fetchAPI('/api/broadcast', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ text, image_url: image.trim() || null })
+                    });
+                    
+                    if (res && res.success) {
+                        tg.HapticFeedback.notificationOccurred('success');
+                        tg.showPopup({ message: "Сообщение успешно отправлено!" });
+                        document.getElementById('bc-text').value = "";
+                        document.getElementById('bc-image').value = "";
+                        updateTelegramPreview();
+                    }
+                }
+            });
+        }
+
+        // --- SETTINGS TAB LOGIC ---
+        async function loadSettings() {
+            const settings = await fetchAPI('/api/settings');
+            if (settings) {
+                document.getElementById('settings-threshold').value = settings.importance_threshold;
+                document.getElementById('settings-threshold-val').innerText = settings.importance_threshold;
+                document.getElementById('settings-model').value = settings.openrouter_model;
+                document.getElementById('settings-feeds').value = settings.rss_feeds.join('\n');
+                document.getElementById('settings-sp').value = settings.system_prompt;
+                document.getElementById('settings-sfp').value = settings.system_filter_prompt;
+            }
+        }
+
+        async function saveSettings(event) {
+            event.preventDefault();
+            
+            const threshold = document.getElementById('settings-threshold').value;
+            const model = document.getElementById('settings-model').value;
+            const feedsText = document.getElementById('settings-feeds').value;
+            const sp = document.getElementById('settings-sp').value;
+            const sfp = document.getElementById('settings-sfp').value;
+
+            // Parse feeds list
+            const feeds = feedsText.split('\n').map(f => f.trim()).filter(f => f !== "");
+
+            const res = await fetchAPI('/api/settings', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    importance_threshold: threshold,
+                    openrouter_model: model,
+                    rss_feeds: feeds,
+                    system_prompt: sp,
+                    system_filter_prompt: sfp
+                })
+            });
+
+            if (res && res.success) {
+                tg.HapticFeedback.notificationOccurred('success');
+                tg.showPopup({ message: "Настройки успешно сохранены!" });
+            }
+        }
+    </script>
+</body>
+</html>
