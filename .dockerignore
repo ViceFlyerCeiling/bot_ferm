@@ -1,0 +1,28 @@
+# Do not copy .env into the image — env vars are injected via docker-compose env_file
+.env
+
+# Development / local files
+.git
+.gitignore
+__pycache__
+*.pyc
+venv/
+.venv/
+.nicegui/
+
+# Logs and temp files
+bot.log
+*.zip
+*.log
+
+# Binaries
+ngrok.exe
+
+# Docker files
+Dockerfile
+docker-compose.yml
+.dockerignore
+deploy.sh
+
+# Database (mounted as volume)
+data/

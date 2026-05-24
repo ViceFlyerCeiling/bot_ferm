@@ -85,6 +85,12 @@ async def app_lifespan(app: FastAPI):
     print("🚀 Initializing Database...")
     await database.init_db()
     
+    print("=" * 50)
+    print(f"📎 WEBAPP_URL = {config.WEBAPP_URL or '(NOT SET!)'}")
+    print(f"🤖 BOT_TOKEN  = {config.BOT_TOKEN[:10]}...") 
+    print(f"📡 CHANNEL_ID = {config.CHANNEL_ID}")
+    print("=" * 50)
+    
     print("🤖 Starting Telegram Bot polling...")
     print("📰 Starting RSS feed parser task...")
     
