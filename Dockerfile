@@ -20,5 +20,8 @@ RUN mkdir -p /app/data
 # Expose /app/data as a persistent volume
 VOLUME /app/data
 
-# Start the bot
-CMD ["python", "bot.py"]
+# Expose port for cloudflared tunnel
+EXPOSE 8080
+
+# Start the application (FastAPI + Bot + Parser)
+CMD ["python", "main.py"]

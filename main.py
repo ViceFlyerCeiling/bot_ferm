@@ -10,7 +10,8 @@ from contextlib import asynccontextmanager
 from typing import List, Optional
 
 from fastapi import FastAPI, Request, HTTPException, Depends
-from fastapi.responses import HTMLResponse, FileResponse
+from fastapi.responses import HTMLResponse, FileResponse, JSONResponse
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel
 
@@ -72,7 +73,7 @@ async def verify_admin(credentials: Optional[HTTPAuthorizationCredentials] = Dep
         raise HTTPException(status_code=401, detail="Invalid Telegram WebApp signature")
     
     user_id = user_info.get("id")
-    if user_id != config.ADMIN_ID:
+    if not user_id or int(user_id) != config.ADMIN_ID:
         raise HTTPException(status_code=403, detail="Access denied: Not the administrator")
     
     return user_info
@@ -112,6 +113,16 @@ async def app_lifespan(app: FastAPI):
 
 app = FastAPI(lifespan=app_lifespan)
 
+# CORS middleware — required for Telegram Mini App WebView
+# The Mini App opens in a WebView with cloudflare tunnel domain as origin
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
 # Pydantic models for API bodies
 class ContentUpdate(BaseModel):
     rewritten_text: str
@@ -130,6 +141,11 @@ class SettingsUpdate(BaseModel):
     system_prompt: str
     system_filter_prompt: str
 
+
+# Health check endpoint for cloudflared tunnel diagnostics
+@app.get("/health")
+async def health_check():
+    return {"status": "ok"}
 
 # REST API endpoints
 @app.get("/api/stats")
@@ -197,9 +213,9 @@ async def read_index():
     index_path = os.path.join("admin", "index.html")
     if not os.path.exists(index_path):
         raise HTTPException(status_code=404, detail="index.html not found")
-    return FileResponse(index_path)
+    return FileResponse(index_path, media_type="text/html")
 
 if __name__ == "__main__":
     import uvicorn
-    # Use 127.0.0.1 port 8080 as configured in the project layout
-    uvicorn.run("main:app", host="127.0.0.1", port=8080, log_level="info")
+    # Bind to 0.0.0.0 so the server is accessible from Docker network and cloudflared tunnel
+    uvicorn.run("main:app", host="0.0.0.0", port=8080, log_level="info")

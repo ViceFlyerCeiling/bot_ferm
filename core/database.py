@@ -231,10 +231,12 @@ async def get_dashboard_stats() -> dict:
             rows = await cursor.fetchall()
             counts = {row[0]: row[1] for row in rows}
             
-            # Pad with zeros for expected statuses
+            # Calculate total from all actual statuses before padding
+            counts["total"] = sum(counts.values())
+            
+            # Pad with zeros for expected statuses (after total is calculated)
             for status in ("new", "published", "rejected", "skipped"):
                 if status not in counts:
                     counts[status] = 0
             
-            counts["total"] = sum(counts.values())
             return counts

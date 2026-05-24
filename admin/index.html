@@ -285,11 +285,10 @@
 
         // API Call Helper
         async function fetchAPI(endpoint, options = {}) {
-            // Embed initData in Authorization header
-            options.headers = {
-                ...options.headers,
-                'Authorization': `Bearer ${initData}`
-            };
+            // Merge Authorization header with any existing headers
+            const headers = options.headers || {};
+            headers['Authorization'] = `Bearer ${initData}`;
+            options.headers = headers;
             
             try {
                 const response = await fetch(endpoint, options);
@@ -298,14 +297,20 @@
                     return null;
                 }
                 if (!response.ok) {
-                    const err = await response.json();
-                    alert("Ошибка: " + (err.detail || "Неизвестная ошибка сервера"));
+                    let errorMsg = "Неизвестная ошибка сервера";
+                    try {
+                        const err = await response.json();
+                        errorMsg = err.detail || errorMsg;
+                    } catch (e) {
+                        errorMsg = `HTTP ${response.status}: ${response.statusText}`;
+                    }
+                    alert("Ошибка: " + errorMsg);
                     return null;
                 }
                 return await response.json();
             } catch (e) {
-                console.error(e);
-                alert("Ошибка сетевого соединения с сервером");
+                console.error('fetchAPI error:', e);
+                alert("Ошибка сетевого соединения с сервером: " + e.message);
                 return null;
             }
         }
@@ -586,7 +591,7 @@
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    importance_threshold: threshold,
+                    importance_threshold: parseInt(threshold, 10),
                     openrouter_model: model,
                     rss_feeds: feeds,
                     system_prompt: sp,
